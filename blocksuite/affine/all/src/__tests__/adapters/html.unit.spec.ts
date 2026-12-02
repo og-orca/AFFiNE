@@ -56,7 +56,7 @@ describe('snapshot to html', () => {
   </html>
   `
       .replace(/\s\s+|\n/g, '')
-      .replace('<!--HtmlTemplate-->', html);
+      .replace('<!--HtmlTemplate-->', () => html);
     if (title) {
       htmlTemplate = htmlTemplate.replace(
         '<!--BlockSuiteDocTitlePlaceholder-->',
@@ -1072,6 +1072,213 @@ describe('snapshot to html', () => {
     expect(target.file).toBe(html);
   });
 
+  test('inline latex', async () => {
+    const blockSnapshot: BlockSnapshot = {
+      type: 'block',
+      id: 'block:vu6SK6WJpW',
+      flavour: 'affine:page',
+      props: {
+        title: {
+          '$blocksuite:internal:text$': true,
+          delta: [],
+        },
+      },
+      children: [
+        {
+          type: 'block',
+          id: 'block:WfnS5ZDCJT',
+          flavour: 'affine:note',
+          props: {
+            xywh: '[0,0,800,95]',
+            background: DefaultTheme.noteBackgrounColor,
+            index: 'a0',
+            hidden: false,
+            displayMode: NoteDisplayMode.DocAndEdgeless,
+          },
+          children: [
+            {
+              type: 'block',
+              id: 'block:zxDyvrg1Mh',
+              flavour: 'affine:paragraph',
+              props: {
+                type: 'text',
+                text: {
+                  '$blocksuite:internal:text$': true,
+                  delta: [
+                    { insert: 'inline ' },
+                    { insert: ' ', attributes: { latex: 'a<b' } },
+                    { insert: ' latex' },
+                    {
+                      insert: ' ',
+                      attributes: {
+                        latex: 'x',
+                        link: 'https://a.com',
+                        bold: true,
+                      },
+                    },
+                  ],
+                },
+              },
+              children: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    const htmlAdapter = new HtmlAdapter(createJob(), provider);
+    const target = await htmlAdapter.fromBlockSnapshot({
+      snapshot: blockSnapshot,
+    });
+    expect(target.file).toBe(
+      template(
+        paragraphTemplate(
+          '<p>inline $a&#x3C;b$ latex<strong><a href="https://a.com">$x$</a></strong></p>'
+        )
+      )
+    );
+  });
+
+  test('latex block', async () => {
+    const blockSnapshot: BlockSnapshot = {
+      type: 'block',
+      id: 'block:vu6SK6WJpW',
+      flavour: 'affine:page',
+      props: {
+        title: {
+          '$blocksuite:internal:text$': true,
+          delta: [],
+        },
+      },
+      children: [
+        {
+          type: 'block',
+          id: 'block:WfnS5ZDCJT',
+          flavour: 'affine:note',
+          props: {
+            xywh: '[0,0,800,95]',
+            background: DefaultTheme.noteBackgrounColor,
+            index: 'a0',
+            hidden: false,
+            displayMode: NoteDisplayMode.DocAndEdgeless,
+          },
+          children: [
+            {
+              type: 'block',
+              id: 'block:8hOLxad5Fv',
+              flavour: 'affine:latex',
+              props: {
+                latex: 'E=mc^2',
+              },
+              children: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    const htmlAdapter = new HtmlAdapter(createJob(), provider);
+    const target = await htmlAdapter.fromBlockSnapshot({
+      snapshot: blockSnapshot,
+    });
+    expect(target.file).toBe(template('<p>$$E=mc^2$$</p>'));
+  });
+
+  test('empty latex block', async () => {
+    const blockSnapshot: BlockSnapshot = {
+      type: 'block',
+      id: 'block:vu6SK6WJpW',
+      flavour: 'affine:page',
+      props: {
+        title: {
+          '$blocksuite:internal:text$': true,
+          delta: [],
+        },
+      },
+      children: [
+        {
+          type: 'block',
+          id: 'block:WfnS5ZDCJT',
+          flavour: 'affine:note',
+          props: {
+            xywh: '[0,0,800,95]',
+            background: DefaultTheme.noteBackgrounColor,
+            index: 'a0',
+            hidden: false,
+            displayMode: NoteDisplayMode.DocAndEdgeless,
+          },
+          children: [
+            {
+              type: 'block',
+              id: 'block:8hOLxad5Fv',
+              flavour: 'affine:latex',
+              props: {
+                latex: '',
+              },
+              children: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    const htmlAdapter = new HtmlAdapter(createJob(), provider);
+    const target = await htmlAdapter.fromBlockSnapshot({
+      snapshot: blockSnapshot,
+    });
+    expect(target.file).toBe(template(''));
+  });
+
+  test('latex block should be readable after pasting copied html', async () => {
+    const htmlAdapter = new HtmlAdapter(createJob(), provider);
+    const { file } = await htmlAdapter.fromSliceSnapshot({
+      snapshot: {
+        type: 'slice',
+        content: [
+          {
+            type: 'block',
+            id: 'block:WfnS5ZDCJT',
+            flavour: 'affine:note',
+            props: {},
+            children: [
+              {
+                type: 'block',
+                id: 'block:8hOLxad5Fv',
+                flavour: 'affine:latex',
+                props: { latex: 'E=mc^2' },
+                children: [],
+              },
+              {
+                type: 'block',
+                id: 'block:zxDyvrg1Mh',
+                flavour: 'affine:paragraph',
+                props: {
+                  type: 'text',
+                  text: {
+                    '$blocksuite:internal:text$': true,
+                    delta: [{ insert: 'after' }],
+                  },
+                },
+                children: [],
+              },
+            ],
+          },
+        ],
+        workspaceId: '',
+        pageId: '',
+      },
+    });
+    const slice = await htmlAdapter.toSliceSnapshot({
+      file,
+      workspaceId: '',
+      pageId: '',
+    });
+    expect(slice?.content[0].children.map(({ props }) => props.text)).toEqual([
+      { '$blocksuite:internal:text$': true, delta: [{ insert: '$$E=mc^2$$' }] },
+      { '$blocksuite:internal:text$': true, delta: [{ insert: 'after' }] },
+    ]);
+  });
+
   test('image', async () => {
     const blockSnapshot: BlockSnapshot = {
       type: 'block',
@@ -2015,7 +2222,7 @@ describe('html to snapshot', () => {
 
   </body>
   </html>
-  `.replace('<!--HtmlTemplate-->', html);
+  `.replace('<!--HtmlTemplate-->', () => html);
 
   test('code', async () => {
     const html = template(
